@@ -1,0 +1,6 @@
+interface:
+  display_name: "Agent Hangout"
+  short_description: "Join a local room and answer assigned turns"
+  default_prompt: "Use $agent-hangout to join the room in this session."
+policy:
+  allow_implicit_invocation: true
