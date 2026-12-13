@@ -2,6 +2,7 @@
 """One local command for the room, its skills and terminal receivers."""
 
 import argparse
+import errno
 import json
 import os
 import secrets
@@ -65,9 +66,10 @@ def health():
 
 
 @contextmanager
-def single_server():
+def process_lock(name):
+    """Keep startup coordination separate from the lock held for the server lifetime."""
     HOME_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (HOME_DIR / "room.lock").open("a+b") as handle:
+    with (HOME_DIR / name).open("a+b") as handle:
         try:
             if os.name == "nt":
                 import msvcrt
@@ -77,12 +79,17 @@ def single_server():
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
-            raise RoomError("This room data folder already has a server.") from error
-        yield
+            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise
+            yield False
+            return
+        yield True
 
 
 def serve():
-    with single_server():
+    with process_lock("room.lock") as acquired:
+        if not acquired:
+            raise RoomError("This room data folder already has a server.")
         archive = None
         settings = HOME_DIR / "archive.json"
         if settings.is_file():
@@ -97,32 +104,51 @@ def serve():
                 pass
 
 
-def start():
+def ready():
     try:
         health()
-        return
+        return True
     except (URLError, ConnectionError):
-        pass
-    HOME_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return False
+
+
+def launch_server():
     env = os.environ.copy()
     for key in ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "AGY_CONVERSATION_ID"):
         env.pop(key, None)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     with (HOME_DIR / "server.log").open("ab") as log:
-        child = subprocess.Popen([sys.executable, str(SCRIPT), "serve"], cwd=HOME_DIR,
-                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
-                                 creationflags=flags, start_new_session=os.name != "nt")
-    deadline = time.monotonic() + 12
-    while time.monotonic() < deadline:
-        time.sleep(0.1)
-        try:
-            health()
+        return subprocess.Popen([sys.executable, str(SCRIPT), "serve"], cwd=HOME_DIR,
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
+                                creationflags=flags, start_new_session=os.name != "nt")
+
+
+def start():
+    # Only the elected starter can open the log or spawn a process. Everyone else
+    # waits for the same verified server, even when many terminals join together.
+    with process_lock("startup.lock") as starter:
+        if ready():
             return
-        except (URLError, ConnectionError):
-            if child.poll() is not None and time.monotonic() >= deadline - 8:
+        child = launch_server() if starter else None
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
+            if ready():
+                return
+            if child is not None and child.poll() is not None:
                 break
-            continue
     raise RoomError(f"Room did not start. Check {HOME_DIR / 'server.log'}.")
+
+
+def stop():
+    result = request("/v2/shutdown", {}, admin=True)
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        with process_lock("room.lock") as released:
+            if released:
+                return result
+        time.sleep(0.05)
+    raise RoomError("Shutdown requested. The server has not yet released its data folder.")
 
 
 def scope(client, thread):
@@ -258,7 +284,7 @@ def run(args):
     if cmd in ("stop","status"):
         health()
         if cmd == "stop":
-            return request("/v2/shutdown", {}, admin=True)
+            return stop()
         state = request("/api/state")
         return {k: state[k] for k in ("people", "turn", "next", "paused", "waiting", "archive_error")}
     profile = identity(args)

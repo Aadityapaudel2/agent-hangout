@@ -3,12 +3,14 @@
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -19,6 +21,40 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 import install
 from delivery import wake
 from server import Server
+
+
+class StartupTests(unittest.TestCase):
+    def test_ten_first_joins_share_one_server_and_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            env = {**os.environ, "AGENT_HANGOUT_HOME": directory,
+                   "AGENT_HANGOUT_PORT": str(port), "PYTHONUTF8": "1"}
+            command = [sys.executable, str(ROOT / "scripts/hangout.py")]
+            gate = threading.Barrier(10)
+
+            def cli(*args):
+                result = subprocess.run([*command, *args], env=env, cwd=data,
+                                        capture_output=True, text=True, timeout=35)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                return json.loads(result.stdout)
+
+            def join(i):
+                gate.wait(timeout=10)
+                return cli("join", "--client", "other", "--name", f"Member {i}", "--delivery", "manual")
+
+            try:
+                with ThreadPoolExecutor(max_workers=10) as pool:
+                    joined = list(pool.map(join, range(10)))
+                self.assertEqual(len({item["name"] for item in joined}), 10)
+                self.assertEqual(len(cli("status")["people"]), 10)
+                log = (data / "server.log").read_text("utf-8").splitlines()
+                self.assertEqual(log, [f"Agent Hangout is listening at http://127.0.0.1:{port}"])
+            finally:
+                if (data / "local.key").exists():
+                    cli("stop")
 
 
 class DeliveryTests(unittest.TestCase):
