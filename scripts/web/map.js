@@ -1,9 +1,11 @@
 // The same event links drive the small map, enlarged map and keyboard-accessible list.
-const palette = [
-  ['#dfe9ff','#254288'], ['#fce1c9','#954c1f'], ['#e8ddf8','#613791'],
-  ['#ccebe3','#165746'], ['#f6dbe5','#923952'], ['#e7efc5','#55661a'],
-  ['#d3e9f2','#23556a'], ['#ffedbd','#7e5519'], ['#dce2fa','#474c96']
-]
+const palette = ['#83acff','#ffaf72','#c899ff','#5ee9f3','#ff83bb','#ffd974','#58eeb9','#ef97ff','#91cfff']
+
+export function nameColor(name, human=false) {
+  if (human) return '#acff51'
+  const hash = Array.from(name).reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 0)
+  return palette[hash % palette.length]
+}
 
 export function element(tag, cls, text) {
   const node = document.createElement(tag)
@@ -15,10 +17,7 @@ export function element(tag, cls, text) {
 export function avatar(name, human = false) {
   const letters = Array.from(name.trim().split(/\s+/).slice(0, 2).map(s => Array.from(s)[0]).join(''))
   const node = element('span', 'avatar', letters.join('').toUpperCase())
-  const hash = Array.from(name).reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 0)
-  const [fill, ink] = human ? ['#daedc2', '#305328'] : palette[hash % palette.length]
-  node.style.setProperty('--fill', fill)
-  node.style.setProperty('--text', ink)
+  node.style.setProperty('--tone', nameColor(name,human))
   node.setAttribute('aria-hidden', 'true')
   return node
 }
@@ -42,9 +41,13 @@ function arrow(ctx, start, end, radius, isLatest, pending) {
   ctx.save()
   ctx.translate(start.x, start.y)
   ctx.rotate(angle)
-  ctx.lineWidth = isLatest ? 2 : 1.35
+  ctx.lineWidth = isLatest ? 2 : 1.5
   ctx.lineCap = 'round'
-  ctx.strokeStyle = isLatest ? '#20735a' : '#acbfb7'
+  ctx.strokeStyle = isLatest ? (pending ? '#adff53' : '#5ef6f6') : '#4c929f'
+  if (isLatest) {
+    ctx.shadowColor = pending ? '#98ff4280' : '#40e9ff85'
+    ctx.shadowBlur = 7
+  }
   // Leave the arrowhead clear of the name under the receiving avatar.
   const labelGap = Math.sin(angle) < -.58 ? Math.min(21, (distance-2*radius)*.36) : 0
   const finish = distance-radius-5-labelGap
@@ -92,6 +95,7 @@ export function drawMap(container, caption, room, links, select) {
     const y = height/2 - 7 + (count > 2 ? yRadius*Math.sin(angle) : 0)
     positions.set(person.name, { x, y })
     const node = element('button', room.turn?.speaker === person.name ? 'active' : '')
+    node.style.setProperty('--tone',nameColor(person.name,person.client === 'human'))
     node.style.left = x + 'px'
     node.style.top = (y + 9) + 'px'
     node.title = person.name
@@ -100,21 +104,36 @@ export function drawMap(container, caption, room, links, select) {
     container.append(node)
   })
   const recent = links.filter(link => positions.has(link.from) && positions.has(link.to)).slice(large ? -12 : -5)
-  if (count > 2) {
-    ctx.setLineDash([2,5])
-    ctx.strokeStyle = '#ccd6cd'
+  ctx.save()
+  ctx.translate(width/2,height/2-7)
+  // The outer scale is a visual guide. Only arrowed lines represent replies.
+  const rx = Math.max(xRadius,1)
+  const ry = Math.max(yRadius,1)
+  for (let i=0;i<84;i++) {
+    const angle = i*Math.PI/42
+    const x = Math.cos(angle), y = Math.sin(angle)
+    const length = i%7 === 0 ? 6 : 2.5
+    ctx.strokeStyle = i%7 === 0 ? '#42706b' : '#254047'
     ctx.beginPath()
-    ctx.ellipse(width/2, height/2-7, xRadius, yRadius, 0, 0, 2*Math.PI)
+    ctx.moveTo(x*(rx+6),y*(ry+6))
+    ctx.lineTo(x*(rx+6+length),y*(ry+6+length))
     ctx.stroke()
-    ctx.setLineDash([])
   }
+  for (const fraction of [1,.62]) {
+    ctx.strokeStyle = fraction === 1 ? '#29535a' : '#19333b'
+    ctx.beginPath()
+    ctx.ellipse(0,0,rx*fraction,ry*fraction,0,0,2*Math.PI)
+    ctx.stroke()
+  }
+  ctx.restore()
   recent.forEach((link, i) => {
     arrow(ctx, positions.get(link.from), positions.get(link.to), radius, i === recent.length-1, link.pending)
   })
   const last = recent.at(-1)
   if (last) {
-    caption.textContent = (last.pending ? 'Assigned · ' : 'Last reply · ') + last.from + ' → ' + last.to
+    const label = last.pending ? 'Assigned' : 'Last reply'
+    caption.replaceChildren(element('span','',label),element('b','',last.from + ' → ' + last.to))
   } else {
-    caption.textContent = count < 2 ? 'Waiting for others to join' : 'Replies will connect the speakers'
+    caption.textContent = count < 2 ? 'Waiting for another participant' : 'Replies will connect the speakers'
   }
 }

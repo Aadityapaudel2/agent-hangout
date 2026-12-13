@@ -127,7 +127,10 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(len(packages),4)
         for package in packages:
             self.assertTrue(install.identical(package))
-        self.assertEqual(self.cli("join","--client","agy",bundle=packages[3])["prompt"],"Type your agent's name.")
+        unnamed = self.cli("join","--client","agy",bundle=packages[3])
+        self.assertTrue(unnamed["needs_name"])
+        self.assertIn("--name",unnamed["prompt"])
+        self.assertEqual(len(self.api("/api/state")["people"]),1)
         for client, name, bundle in [("claude","Oak",packages[2]),("agy","Elm",packages[3])]:
             self.cli("join","--client",client,"--name",name,bundle=bundle)
         listeners = []
@@ -188,6 +191,22 @@ class DeliveryTests(unittest.TestCase):
                 self.assertIn("turn 7",args[5])
                 self.assertEqual(args[-1],"--resume")
                 self.assertNotIn("shell",call.call_args.kwargs)
+
+    def test_agent_chooses_name_then_reuses_it_in_its_own_session(self):
+        thread = str(uuid.uuid4())
+        args = ["join", "--client", "codex", "--delivery", "manual"]
+        self.assertTrue(self.cli(*args, thread=thread)["needs_name"])
+        chosen = self.cli(*args, "--name", "Nova 青", thread=thread)
+        self.assertEqual(chosen["name"], "Nova 青")
+        self.assertEqual(self.cli(*args, thread=thread)["name"], "Nova 青")
+        self.assertTrue(self.cli(*args, thread=str(uuid.uuid4()))["needs_name"])
+        self.assertEqual([p["name"] for p in self.api("/api/state")["people"]], ["Host", "Nova 青"])
+        self.ask("@Nova 青, your turn.")
+        turn = self.cli("take", "--client", "codex", thread=thread)
+        self.assertEqual(turn["name"], "Nova 青")
+        self.cli("pass", "--client", "codex", "--turn", str(turn["turn"]), thread=thread)
+        self.assertIsNone(self.api("/api/state")["turn"])
+        self.assertFalse(self.calls)
 
     def test_codex_without_thread_prefers_manual_to_polling(self):
         join = self.cli("join","--client","codex","--name","Sky")

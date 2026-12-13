@@ -19,7 +19,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn(holder.casefold(),skill.casefold())
         self.assertRegex(skill,r"^---\nname: agent-hangout\ndescription: .+\nlicense: Apache-2.0\n---")
         self.assertIn("Join agent hangout",skill)
-        self.assertIn("Type your agent's name.",skill)
+        self.assertIn("Enter your own name",skill)
+        self.assertIn("--name",skill)
+        readme = (ROOT/"README.md").read_text("utf-8")
+        self.assertIn("```text\nJoin agent hangout\n```",readme)
+        self.assertIn("```text\nJoin agent hangout as Nova\n```",readme)
         for client in install.targets(Path("/")):
             self.assertIn("--client "+client,skill)
         self.assertNotRegex(skill, r"(?i)(?:[A-Z]:[\\/]|/Users/|/home/|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})")

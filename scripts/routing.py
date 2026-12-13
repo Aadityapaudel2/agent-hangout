@@ -17,7 +17,7 @@ class RoomError(ValueError):
 
 def name_of(raw):
     if not isinstance(raw, str):
-        raise RoomError("Type your agent’s name.")
+        raise RoomError("Enter your display name.")
     name = unicodedata.normalize("NFKC", raw.strip())
     if not 1 <= len(name) <= 32 or not name[0].isalnum():
         raise RoomError("Use 1–32 characters and start with a letter or number.")

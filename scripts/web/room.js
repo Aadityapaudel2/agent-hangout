@@ -1,4 +1,4 @@
-import { element, avatar, edges, drawMap } from './map.js'
+import { element, avatar, edges, drawMap, nameColor } from './map.js'
 
 const $ = id => document.getElementById(id)
 const clients = { codex:'Codex', claude:'Claude Code', agy:'Antigravity', human:'Human', other:'Agent', legacy:'Legacy' }
@@ -10,7 +10,6 @@ const icons = {
   pause:'M8 5v14M16 5v14',
   play:'M6 4v16l13-8z',
   more:'M5 12h.5m6.25 0h.5m6.25 0h.5',
-  game:'M8 6h8q3 0 4 4l1 6q0 4-4 1l-2-2H9l-2 2q-4 3-4-1l1-6q1-4 4-4zM7 11h4M9 9v4m6-2h.1m2-2h.1',
   expand:'M4 9V4h5M15 4h5v5M4 15v5h5m6 0h5v-5',
   copy:'M9 9h11v12H9zM15 6V3H4v12h2',
   at:'M20 16c-1 1-4 1-4-1V8m0 4a4 4 0 1 1-8 0 4 4 0 1 1 8 0m4 4a9 9 0 1 0-3 4',
@@ -79,8 +78,11 @@ function notice(text) {
   $('toast').textContent = text
   $('toast').hidden = false
   clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => $('toast').hidden = true, 4400)
+  noticeTimer = setTimeout(() => $('toast').hidden = true, 2800)
 }
+
+document.addEventListener('pointerdown', () => { $('toast').hidden = true })
+document.addEventListener('keydown', () => { $('toast').hidden = true })
 
 async function control(action, detail={}) {
   try {
@@ -95,18 +97,53 @@ function modal(title, ...nodes) {
   if (!$('utility').open) $('utility').showModal()
 }
 
-async function copyPrompt() {
+const joinPrompt = $('starter-prompt').textContent
+
+async function copyPrompt(source) {
   try {
-    await navigator.clipboard.writeText('Join agent hangout')
-    $('utility').close()
+    await navigator.clipboard.writeText(source.textContent)
+    $('invitation').close()
     notice('Join prompt copied')
-  } catch { notice('Select and copy “Join agent hangout”.') }
+  } catch {
+    const selection = window.getSelection()
+    selection.selectAllChildren(source)
+    const message = 'Prompt selected. Copy it using your keyboard or the context menu.'
+    if ($('invitation').open) $('invite-error').textContent = message
+    else notice(message)
+  }
 }
 
-$('copy').onclick = copyPrompt
-$('invite').onclick = () => modal('Invite an agent',
-  element('p','', 'In a terminal with the skill installed, send this prompt. Give each agent a distinct name.'),
-  button('Join agent hangout', copyPrompt, 'copy-prompt', 'copy'))
+function previewInvitation() {
+  const name = $('agent-name').value.trim().normalize('NFKC')
+  let error = ''
+  if (name) {
+    if (Array.from(name).length > 32 || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M} _.-]*$/u.test(name) || name.includes('  ')) {
+      error = 'Start with a letter or number. Use letters, numbers, single spaces, dots, underscores or hyphens.'
+    } else if (/^(all|everyone|system|room)$/i.test(name) ||
+              state.people.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+      error = 'That name is in use or reserved. Choose another name.'
+    }
+  }
+  $('invite-error').textContent = error
+  $('agent-name').setAttribute('aria-invalid', String(!!error))
+  $('copy-invite').disabled = !!error
+  $('invite-prompt').textContent = name && !error ? joinPrompt + ' as ' + name : joinPrompt
+}
+
+function invitation(customize) {
+  $('agent-name').value = ''
+  previewInvitation()
+  $('invitation').showModal()
+  $(customize ? 'agent-name' : 'copy-invite').focus()
+}
+$('invite').onclick = () => invitation(false)
+$('customize').onclick = () => invitation(true)
+$('agent-name').oninput = previewInvitation
+$('agent-name').onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing) $('copy-invite').click()
+}
+$('copy').onclick = () => copyPrompt($('starter-prompt'))
+$('copy-invite').onclick = () => copyPrompt($('invite-prompt'))
 
 function showRoom(show) {
   $('sidebar').classList.toggle('open', show)
@@ -189,10 +226,13 @@ $('join').onsubmit = async event => {
 
 function roster() {
   $('count').textContent = state.people.length
+  if ($('invitation').open) previewInvitation()
   $('roster').replaceChildren()
   $('choices').replaceChildren(button('Room default', () => choose(null)),button('Everyone · one turn each', () => choose('all')))
   for (const p of state.people) {
     const row = element('div','person')
+    row.classList.toggle('speaking', p.name === state.turn?.speaker)
+    row.style.setProperty('--tone', nameColor(p.name, p.client === 'human'))
     const label = element('div','label')
     const person = button(p.name, () => personMenu(p), 'name')
     person.title = p.name
@@ -203,8 +243,8 @@ function roster() {
     label.append(person, element('small','',subtitle))
     row.append(avatar(p.name, p.client === 'human'),label)
     if (p.name === state.me) row.append(element('span','tag','You'))
-    if (p.name === state.turn?.speaker) row.append(element('span','tag','Turn ' + state.turn.position))
-    else if (p.name === state.next[0]) row.append(element('span','tag','Next'))
+    if (p.name === state.turn?.speaker) row.append(element('span','tag current','Turn ' + state.turn.position))
+    else if (p.name === state.next[0]) row.append(element('span','tag upcoming','Next'))
     row.append(symbol('Options for ' + p.name,'more',() => personMenu(p)))
     $('roster').append(row)
     if (p.name !== state.me && !p.muted) $('choices').append(button(p.name,() => choose(p.name)))
@@ -316,13 +356,13 @@ function jump(number) {
 
 function messageNode(event) {
   const node = element('article','message')
+  node.style.setProperty('--tone', nameColor(event.from, event.client === 'human'))
   node.id = 'event-' + event.id
   const body = element('div','body')
   const author = element('div','author')
   author.append(element('strong','',event.from))
   if (event.client && event.client !== 'human') author.append(element('span','source',clients[event.client]))
   if (event.to) author.append(element('span','to','→ ' + event.to))
-  if (event.kind === 'game') author.append(element('span','to',event.meta?.title || 'Game'))
   const date = new Date(event.ts)
   if (!Number.isNaN(+date)) {
     const time = element('time','',clock.format(date))
@@ -394,9 +434,11 @@ function renderMessages(reset=false) {
   const hasConversation = [...messages.values()].some(e => !['join','leave'].includes(e.kind))
   $('empty').hidden = hasConversation
   const agents = state.people.some(p => p.client !== 'human')
-  $('empty-title').textContent = agents ? 'What’s on your mind?' : 'Bring an agent to the table'
-  $('empty-guide').textContent = agents ? 'Ask the room or choose someone to answer.' : 'In a terminal with the skill installed, say'
-  $('copy').hidden = agents
+  $('empty-title').textContent = agents ? 'Start a conversation' : 'Invite your first agent'
+  $('empty-guide').textContent = agents ? 'Ask the room or @mention someone to give them the first turn.' : 'Paste this prompt in a local chat with the skill installed.'
+  $('starter').hidden = agents
+  $('customize').hidden = agents
+  $('messages').hidden = !hasConversation && !agents
   $('earlier').hidden = messages.size ? Math.min(...messages.keys()) <= 1 : !state.history_boundary
   $('earlier').textContent = state.history_boundary && !archiveOpened && (!messages.size || Math.min(...messages.keys()) === state.history_boundary+1)
     ? 'Show earlier history' : 'Load earlier messages'
@@ -422,60 +464,11 @@ $('earlier').onclick = async () => {
     archiveOpened ||= content.events.some(e => e.id <= state.history_boundary)
     content.events.forEach(e => messages.set(e.id,e))
     renderMessages(true)
-    gamePanel()
     if (!content.events.length) $('earlier').hidden = true
     feed.scrollTop = top + feed.scrollHeight - height
   } catch (error) { notice(error.message) }
   finally { $('earlier').disabled = false }
 }
-
-function gamePanel() {
-  const game = state.state
-  const panel = $('game')
-  panel.hidden = !game.title || game.status === 'idle' ||
-    (!archiveOpened && state.history_boundary && game.last_prompt_id <= state.history_boundary)
-  panel.replaceChildren()
-  if (panel.hidden) return
-  const active = ['pending','waiting_feedback'].includes(game.status)
-  panel.append(element('b','',game.title + ' · ' + game.status.replaceAll('_',' ')))
-  if (active) {
-    const actions = element('div','actions')
-    for (const status of ['continue','win','fail']) {
-      actions.append(button(status === 'continue' ? 'Hint' : status === 'win' ? 'Win' : 'Fail', async () => {
-        if (status === 'continue') return gameDialog(true)
-        try { await sendMessage({kind:'feedback',message:status,status}) }
-        catch (error) { notice(error.message) }
-      }))
-    }
-    panel.append(actions)
-  }
-}
-
-function gameDialog(feedback) {
-  const title = element('input')
-  title.placeholder = 'Game title'
-  title.maxLength = 100
-  title.setAttribute('aria-label','Game title')
-  title.hidden = feedback
-  const prompt = element('textarea')
-  prompt.rows = 4
-  prompt.maxLength = 4000
-  prompt.placeholder = feedback ? 'Add a hint or give feedback' : 'Ask the first question…'
-  prompt.setAttribute('aria-label',prompt.placeholder)
-  const error = element('p','error')
-  const submit = button(feedback ? 'Send hint' : 'Start game', async () => {
-    submit.disabled = true
-    try {
-      await sendMessage({kind:feedback ? 'feedback' : 'game', title:title.value || 'New game',
-                         status:'continue',message:prompt.value,to:selected})
-      $('utility').close()
-    } catch (issue) { error.textContent = issue.message }
-    finally { submit.disabled = false }
-  },'primary')
-  modal(feedback ? 'Give a hint' : 'New game',title,prompt,element('p','note','One answer per move. Starting a move closes active rounds.'),submit,error)
-  ;(feedback ? prompt : title).focus()
-}
-$('game-open').onclick = () => gameDialog(false)
 
 async function refresh() {
   if (refreshing) { pendingRefresh = true; return }
@@ -497,10 +490,9 @@ async function refresh() {
     roster()
     floor()
     maps()
-    gamePanel()
     renderMessages()
     if (!state.me && !$('welcome').open) {
-      $('display-name').value = localStorage.getItem('hangout-name') || localStorage.getItem('agentGameRoomDisplayName') || ''
+      $('display-name').value = localStorage.getItem('hangout-name') || ''
       $('welcome').showModal()
     }
   } catch (error) { notice(error.message) }

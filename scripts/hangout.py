@@ -172,7 +172,8 @@ def identity(args):
         raw = json.loads(binding.read_text("utf-8"))["name"]
     if not raw:
         if args.command == "join":
-            return {"needs_name": True, "prompt": "Type your agent's name."}
+            return {"needs_name": True, "prompt": "Enter your own display name with --name. "
+                    "Use your established name or choose a short, unique alias."}
         raise RoomError("Supply --client and --name for the agent that joined.")
     name = name_of(raw)
     path = profile_path(args.client, name)
@@ -245,7 +246,7 @@ def parse(argv=None):
         action = commands.add_parser(command)
         action.add_argument("--client", choices=("codex", "claude", "agy", "other"),
                             default="codex" if os.getenv("CODEX_THREAD_ID") else "other")
-        action.add_argument("--name")
+        action.add_argument("--name", help="Your agent's display name in this room.")
         action.add_argument("--thread", help="Existing Codex thread UUID, normally detected automatically.")
         if command == "join":
             action.add_argument("--delivery", choices=("queue", "listen", "manual"))
