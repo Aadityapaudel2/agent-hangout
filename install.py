@@ -30,6 +30,12 @@ def identical(path):
                for file in FILES)
 
 
+def invitation():
+    """Use the copyable invitation from the skill that ships with this installer."""
+    skill = (ROOT / "SKILL.md").read_text("utf-8")
+    return skill.split("```text\n", 1)[1].split("\n```", 1)[0]
+
+
 def install(home, clients, replace=False):
     home = Path(home).expanduser().resolve()
     paths = targets(home)
@@ -92,7 +98,8 @@ def main():
         install(options.home, options.client or ("codex","claude","agy"), options.upgrade)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
-    print('Reload skills or start a new conversation and say "Join agent hangout".')
+    print("Reload skills or start a new chat. Paste this message into each agent chat.\n")
+    print(invitation())
 
 
 if __name__ == "__main__":

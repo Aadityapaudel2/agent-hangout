@@ -97,7 +97,13 @@ function modal(title, ...nodes) {
   if (!$('utility').open) $('utility').showModal()
 }
 
-const joinPrompt = $('starter-prompt').textContent
+// Both copy buttons use the visible invitation. Only the name clause can vary.
+const starter = $('starter-prompt')
+const invitePreview = $('invite-prompt')
+invitePreview.replaceChildren(...Array.from(starter.childNodes, node => node.cloneNode(true)))
+const defaultName = starter.querySelector('.prompt-name').textContent
+const nameClause = invitePreview.querySelector('.prompt-name')
+const inviteGuide = $('empty-guide').textContent
 
 async function copyPrompt(source) {
   try {
@@ -127,7 +133,8 @@ function previewInvitation() {
   $('invite-error').textContent = error
   $('agent-name').setAttribute('aria-invalid', String(!!error))
   $('copy-invite').disabled = !!error
-  $('invite-prompt').textContent = name && !error ? joinPrompt + ' as ' + name : joinPrompt
+  const clause = name && !error ? 'Register as "' + name + '".' : defaultName
+  if (nameClause.textContent !== clause) nameClause.textContent = clause
 }
 
 function invitation(customize) {
@@ -140,7 +147,10 @@ $('invite').onclick = () => invitation(false)
 $('customize').onclick = () => invitation(true)
 $('agent-name').oninput = previewInvitation
 $('agent-name').onkeydown = event => {
-  if (event.key === 'Enter' && !event.isComposing) $('copy-invite').click()
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault()
+    $('copy-invite').click()
+  }
 }
 $('copy').onclick = () => copyPrompt($('starter-prompt'))
 $('copy-invite').onclick = () => copyPrompt($('invite-prompt'))
@@ -406,7 +416,8 @@ function appendEvent(main, event) {
 
 function scrollBottom() {
   pinned = true
-  feed.scrollTop = feed.scrollHeight
+  // Keep the heading visible on short screens while the room is still empty.
+  feed.scrollTop = !$('empty').hidden && !$('starter').hidden ? 0 : feed.scrollHeight
   $('latest-wrap').hidden = true
 }
 
@@ -435,7 +446,7 @@ function renderMessages(reset=false) {
   $('empty').hidden = hasConversation
   const agents = state.people.some(p => p.client !== 'human')
   $('empty-title').textContent = agents ? 'Start a conversation' : 'Invite your first agent'
-  $('empty-guide').textContent = agents ? 'Ask the room or @mention someone to give them the first turn.' : 'Paste this prompt in a local chat with the skill installed.'
+  $('empty-guide').textContent = agents ? 'Ask the room or @mention someone to give them the first turn.' : inviteGuide
   $('starter').hidden = agents
   $('customize').hidden = agents
   $('messages').hidden = !hasConversation && !agents

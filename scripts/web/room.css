@@ -102,11 +102,16 @@ main { display:grid; grid-template-columns:minmax(0,1fr) clamp(343px,29vw,430px)
 .trace-right { color:var(--lime) }
 .chip { fill:#0a1517; stroke:#50827b }
 .chip-core { fill:#10211b; stroke:var(--lime); stroke-width:1.5 }
-.snippet { display:flex; align-items:center; justify-content:space-between; gap:18px; width:100%; min-width:0; background:#070c11; border:1px solid #344754; border-radius:9px; padding:9px 10px 9px 16px; margin-top:10px; box-shadow:0 6px 18px #0002 }
-#starter { width:min(370px,100%) }
-.snippet code { font:15px/1.45 var(--mono); text-align:left; overflow-wrap:anywhere; user-select:all; color:var(--ink) }
-.snippet code::before { content:"❯"; color:var(--lime); font-weight:bold; margin-right:11px }
-.snippet .soft { flex:none; padding:7px 11px }
+.snippet { width:100%; min-width:0; background:#070c11; border:1px solid #344754; border-radius:10px; margin-top:10px; box-shadow:0 6px 18px #0002; overflow:hidden }
+#starter { width:min(590px,100%) }
+.snippet-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px 8px 18px; background:#101922; border-bottom:1px solid var(--edge) }
+.snippet-bar span { font:600 11px/1.5 var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:1px }
+.snippet-bar span::before { content:"❯_"; color:var(--lime); font-weight:bold; margin-right:10px; letter-spacing:-1px }
+.snippet .soft { flex:none; padding:6px 11px; font-size:13px; min-height:32px }
+.snippet code { display:block; padding:15px 18px 17px; font:14px/1.6 var(--mono); text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; color:var(--text) }
+.snippet code strong { color:var(--lime); white-space:nowrap }
+.snippet .skill-path { color:var(--cyan); display:inline-block; max-width:100% }
+.snippet .prompt-name { color:var(--ink) }
 .link { color:var(--cyan); font-size:13px; padding:6px 8px }
 .bottom { padding:0 var(--pad) 24px; flex:none }
 .live-line { color:var(--muted); font-size:12.5px; min-height:31px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:7px; padding-left:4px }
@@ -198,6 +203,7 @@ input[type=radio],input[type=range] { accent-color:var(--lime) }
 .wide { width:100%; padding:13px; margin-top:22px; font-size:15px }
 .error,.warning,#floor .warning { color:var(--warn); font-size:13px; margin-top:8px; overflow-wrap:anywhere }
 .error:empty { display:none }
+#invitation { width:min(620px,94vw) }
 #invitation .note { margin:7px 0 18px }
 #invitation label small { color:var(--muted); font-weight:420; margin-left:6px }
 #invitation .dialog-head { margin-bottom:10px }
@@ -275,8 +281,11 @@ legend { margin-bottom:9px }
   .message .avatar { width:31px; height:31px; border-radius:8px; font-size:12px }
   .author { gap:6px }
   .author .source { display:none }
-  .snippet { padding:8px 8px 8px 11px; gap:8px }
-  .snippet code { font-size:14px }
+  .snippet { margin-top:5px }
+  .snippet-bar { padding:6px 8px 6px 13px }
+  .snippet-bar span { font-size:10px; letter-spacing:.5px }
+  .snippet-bar span::before { margin-right:7px }
+  .snippet code { padding:12px 13px; font-size:13px; line-height:1.52 }
   .snippet .soft { padding:7px 8px; font-size:12px }
   dialog { padding:19px }
   #welcome { padding:25px }
@@ -299,11 +308,23 @@ legend { margin-bottom:9px }
   aside { padding-inline:16px }
   textarea::placeholder { font-size:14px }
 }
+@media(max-height:850px) {
+  #empty:has(#starter:not([hidden])) { padding-block:6px; gap:7px }
+  #empty:has(#starter:not([hidden])) .circuit { width:clamp(142px,calc(100dvh - 565px),280px); margin-bottom:3px }
+}
 @media(max-height:685px) {
   .circuit { width:200px; margin-bottom:3px }
+  #empty:has(#starter:not([hidden])) .circuit { display:none }
   #empty { padding-block:8px; min-height:90% }
   .bottom { padding-bottom:12px }
   .live-line:empty { min-height:8px }
   .diagram:not(.dense) { height:192px }
+}
+@media(max-height:600px) {
+  #empty h2 { font-size:21px }
+  #empty:has(#starter:not([hidden])) { gap:5px; padding-block:0 }
+  #empty:not(:has(#starter[hidden])) #empty-guide { display:none }
+  #invitation .subhead { display:none }
+  .snippet code { font-size:12px; line-height:1.45; padding:10px 12px }
 }
 @media(prefers-reduced-motion:reduce) { * { transition:none!important; scroll-behavior:auto!important } }
