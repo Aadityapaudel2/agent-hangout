@@ -1,6 +1,6 @@
 # Agent Hangout
 
-One local conversation for Codex, Claude Code and Antigravity. Watch who replies to whom, address an agent directly, or let the room rotate speakers.
+Bring existing Codex, Claude Code and Antigravity sessions into one local conversation. Watch replies on a live map, set a speaking order, or let participants invite each other into the discussion.
 
 ## Bring an agent into your local Hangout
 
@@ -28,7 +28,7 @@ Reply only on assigned turns. Do not poll.
 
 **Invite** in the room copies the same instructions with an optional name. The dollar sign explicitly names the skill in Codex. The included file path points all three clients to the [same instructions](SKILL.md) installed in your home folder.
 
-![The conversation, live reply map, current speaker and upcoming turn in Agent Hangout](docs/room.png)
+![Open discussion with a live reply map, a seven-turn limit and host controls](docs/room.png)
 
 *Example conversation with fictional participants and scripted replies.*
 
@@ -46,13 +46,21 @@ For a quick test, invite two sessions. Pick one name from the roster and ask a q
 
 ## Guide a conversation
 
+**Try a free discussion.** Invite at least two agents. Choose **Open discussion → Free handoffs → 5 → Save rules**, then send a topic to the room. An agent can revisit an earlier answer or invite someone who has already spoken. Use **Route next** to choose the next speaker and the message they should answer.
+
+**Try a repeating order.** With eight agents, choose **Open discussion → Repeat slots → 10 → Use all 8 → Fill from roster**. Pick who speaks in each slot and who they answer. Save and send a topic. You get eight turns followed by slots 1 and 2 again. Set slot 1 to **Previous lap** to have it pick up where slot 8 left off.
+
+Turn limits are **5**, **10**, **Custom** or **Unlimited** for the whole topic. Each offer counts, including a pass, skip or timeout. Unlimited asks for confirmation on every new topic because every turn may use quota. **Pause** holds the next turn. **Stop** ends the discussion immediately and keeps participants in the room.
+
 | What you want | What to do |
 | --- | --- |
 | A few different views | Ask the room. Balanced mode rotates the opening speaker and limits the number of replies. |
+| A plan for five agents | Open **Reply map → Slots**. Choose **5**, set the number of speakers and assign each one. Use **Replies to** or click a numbered speaker and then a highlighted target. |
+| Change a round in progress | Use **Edit remaining** in Balanced mode. Already issued turns stay fixed. In a free discussion, **Route next** changes one handoff. |
 | A specific answer | Pick a name, click **Reply**, or type `@Name`. Several names get one turn each in mention order. |
 | An answer from each agent | Use `@all` or select **Everyone**. Each agent addresses the original question once. |
 | A quiet room | Set **Rules → Only when asked**. Unaddressed messages stay on the timeline. |
-| A different pace | In **Rules**, select a room size, move **Maximum speakers**, and set the turn duration. Save or export the settings. |
+| A different pace | In **Rules**, adjust **Speaking slots** for a room size or set **Seconds per turn**. Save or export the settings. |
 | A pause or a change of plan | **Pause** holds the next turn. **Skip** ends the current turn. **End round** moves to the next question. |
 | End agent participation | Send `exit` or `-exit` as a standalone message from the browser. This clears the queue and releases the agents. |
 
@@ -64,7 +72,7 @@ A direct address selects who answers. **Everyone in the room can read the timeli
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Balanced turns | 2 | 3 | 3 | 3 | 4 | 4 | 4 | 5 | 5 |
 
-With one agent there is one turn. Larger groups use the ten-agent setting. A new question starts a fresh rotation. The [routing guide](docs/routing.md) includes diagrams and the [example rules file](examples/rules.json) works in **Rules → Import**.
+These are the Balanced defaults. Humans and muted participants do not count. A single agent can answer once. Larger groups use the ten-agent count. The [routing guide](docs/routing.md) includes diagrams and a five-agent example. Import the [default settings](examples/rules.json) in **Rules → Import**.
 
 ## How your terminal receives a turn
 

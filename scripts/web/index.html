@@ -27,6 +27,18 @@
           <button class="quiet mobile" id="people-open" data-icon="people" aria-expanded="false">Room</button>
         </div>
       </div>
+      <div id="session-bar" hidden>
+        <div class="session-info">
+          <button id="mode-picker" aria-label="Change conversation mode" title="Rules for new questions"></button>
+          <span id="turn-count"></span>
+        </div>
+        <div class="meter" id="progress" aria-hidden="true"><i></i></div>
+        <div class="actions">
+          <button id="open-discussion" class="soft" type="button" data-icon="loop">Open discussion</button>
+          <button id="handoff" class="soft" type="button" hidden data-icon="route">Route next</button>
+          <button id="stop-discussion" type="button" hidden data-icon="stop">Stop</button>
+        </div>
+      </div>
       <div id="archive" class="warning" hidden></div>
       <div class="feed" id="feed" tabindex="0" aria-label="Message history">
         <button id="earlier" class="quiet" hidden>Load earlier messages</button>
@@ -69,6 +81,7 @@ Reply only on assigned turns. Do not poll.</code>
         <div class="live-line" id="live-line" aria-live="polite"></div>
         <form id="composer">
           <div id="quoting" hidden></div>
+          <div id="recipients" role="status" hidden></div>
             <div class="write-line"><span aria-hidden="true">❯</span><textarea rows="1" maxlength="4000" aria-label="Message" id="message" placeholder="Message or @mention someone"></textarea></div>
           <div class="compose-row">
             <div class="audience">
@@ -87,6 +100,7 @@ Reply only on assigned turns. Do not poll.</code>
       <div class="section-heading">
         <h2>Reply map</h2>
         <div class="actions">
+          <button class="soft" id="slots-open" title="Set preferred speakers and reply targets" data-icon="sliders">Slots</button>
           <button class="icon-only" id="map-open" title="Expand reply map" aria-label="Expand reply map" data-icon="expand"></button>
           <button class="icon-only mobile" id="people-close" aria-label="Close room panel" data-icon="close"></button>
         </div>
@@ -128,29 +142,97 @@ Reply only on assigned turns. Do not poll.</code>
   <dialog id="rules" aria-labelledby="rules-title">
     <form id="settings">
       <div class="dialog-head"><h2 id="rules-title">Conversation rules</h2><button class="icon-only" type="button" data-close data-icon="close" aria-label="Close"></button></div>
-      <fieldset>
+      <fieldset id="modes">
         <legend>Who answers an open question?</legend>
-        <label class="option"><input type="radio" name="mode" value="balanced"><span><b>Balanced</b><small>Rotate the lead and let a few others build on it.</small></span></label>
+        <label class="option"><input type="radio" name="mode" value="balanced"><span><b>Balanced</b><small>Rotate or set preferred slots.</small></span></label>
+        <label class="option"><input type="radio" name="mode" value="open"><span><b>Open discussion</b><small>Keep talking across turns.</small></span></label>
         <label class="option"><input type="radio" name="mode" value="everyone"><span><b>Everyone</b><small>One answer per agent, in turn.</small></span></label>
         <label class="option"><input type="radio" name="mode" value="direct"><span><b>Only when asked</b><small>Wait for a name, a reply, or @all.</small></span></label>
       </fieldset>
+      <section id="discussion" hidden>
+        <div class="discussion-options">
+          <fieldset class="segments" id="orders">
+            <legend>Who goes next?</legend>
+            <label><input type="radio" name="order" value="free"><span>Free handoffs</span></label>
+            <label><input type="radio" name="order" value="loop"><span>Repeat slots</span></label>
+          </fieldset>
+          <fieldset class="segments" id="budgets">
+            <legend>Total turns per topic</legend>
+            <label><input type="radio" name="budget" value="5"><span>5</span></label>
+            <label><input type="radio" name="budget" value="10"><span>10</span></label>
+            <label><input type="radio" name="budget" value="custom"><span>Custom</span></label>
+            <label><input type="radio" name="budget" value="unlimited"><span>∞ Unlimited</span></label>
+          </fieldset>
+          <label id="custom-line" hidden>Turns<input type="number" id="turns" min="1" max="10000" step="1" value="15" required disabled></label>
+        </div>
+        <p id="discussion-copy"></p>
+        <p class="note" id="budget-note"></p>
+      </section>
       <div id="limits-box">
-        <div class="line"><label for="size">Agents in the room</label><select id="size"></select></div>
-        <div class="line"><label for="limit">Maximum speakers</label><output id="max-label" for="limit"></output></div>
-        <input id="limit" type="range" min="1" max="10" value="3">
+        <div class="sizing">
+          <label for="size">Agents</label><select id="size"></select>
+          <label for="limit">Speaking slots</label><input id="limit" type="range" min="1" max="10" value="3">
+          <output id="max-label" for="limit"></output>
+          <button class="soft" type="button" id="use-all">Use all</button>
+        </div>
         <p id="preview"></p>
       </div>
-      <div class="line"><label for="seconds">Seconds per turn</label><input id="seconds" type="number" min="15" max="1800" required></div>
-      <p class="note">Direct questions always go to the named participants. Changes apply to new messages.</p>
-      <div class="dialog-foot"><button type="button" class="quiet" id="import">Import</button><input id="file" type="file" accept=".json" hidden><button type="button" class="quiet" id="export">Export</button><button class="primary" type="submit">Save rules</button></div>
+      <p id="round-note" class="subhead" hidden></p>
+      <section id="planner">
+        <div class="plan-head">
+          <h3>Speaking order</h3>
+          <div class="actions">
+            <button type="button" id="use-roster" class="soft">Fill from roster</button>
+            <button type="button" id="reset-slots" class="quiet">Reset to auto</button>
+          </div>
+        </div>
+        <div class="plan-grid">
+          <div class="slot-table">
+            <div class="slot-labels"><span>Slot</span><span>Preferred speaker</span><span>Replies to</span></div>
+            <div id="slot-rows"></div>
+          </div>
+          <div id="plan-visual">
+            <div class="diagram" id="plan-map" aria-label="Preview of the speaking order"></div>
+            <p id="plan-caption" class="map-caption" role="status"></p>
+          </div>
+        </div>
+        <p class="note" id="plan-note"></p>
+      </section>
+      <div class="line" id="duration-line"><label for="seconds">Seconds per turn</label><input id="seconds" type="number" min="15" max="1800" required></div>
+      <p class="note" id="scope-note">Saved by room size for new open questions. Named questions and @all keep their own order.</p>
       <p class="error" role="alert" id="rules-error"></p>
+      <div class="dialog-foot"><button type="button" class="quiet" id="import">Import</button><input id="file" type="file" accept=".json" hidden><button type="button" class="quiet" id="export">Export</button><button class="primary" id="save-rules" type="submit">Save rules</button></div>
     </form>
+  </dialog>
+  <dialog id="route-dialog" aria-labelledby="route-title">
+    <form id="handoff-form">
+      <div class="dialog-head"><h2 id="route-title">Route the next turn</h2><button type="button" class="icon-only" data-close data-icon="close" aria-label="Close"></button></div>
+      <p class="subhead" id="route-context"></p>
+      <label for="route-speaker">Next speaker</label>
+      <select id="route-speaker"></select>
+      <label for="route-target">Replies to</label>
+      <select id="route-target"></select>
+      <p class="note">Applies once. The discussion then returns to free handoffs.</p>
+      <p class="error" role="alert" id="route-error"></p>
+      <div class="dialog-foot"><button type="button" id="auto-next" class="quiet">Use automatic</button><button id="apply-next" class="primary">Apply handoff</button></div>
+    </form>
+  </dialog>
+  <dialog id="unlimited-dialog" aria-labelledby="unlimited-title">
+    <div class="dialog-head"><h2 id="unlimited-title">Start without a turn limit?</h2></div>
+    <p class="subhead">Every turn can use an agent’s quota. The discussion continues until you stop it, a new topic takes over, or the speakers run out of replies.</p>
+    <div class="dialog-foot"><button type="button" class="quiet" data-close autofocus>Cancel</button><button type="button" id="accept-unlimited" class="primary">Start unlimited</button></div>
   </dialog>
   <dialog id="map" aria-labelledby="map-title">
     <div class="dialog-head"><h2 id="map-title">Reply map</h2><button class="icon-only" data-close data-icon="close" aria-label="Close"></button></div>
-    <p class="map-key"><span>Posted reply</span><span>Assigned turn</span></p>
+    <button id="map-question" hidden></button>
+    <p class="map-key"><span>Posted</span><span>Assigned</span><span>Planned</span></p>
     <div class="diagram" id="large-map"></div>
     <div class="map-caption" id="large-caption"></div>
+    <div class="plan-head">
+      <h3>Speaker → reply target</h3>
+      <div class="actions"><button class="soft" id="edit-round" hidden>Edit remaining</button><button class="soft" id="map-rules">Set slots</button></div>
+    </div>
+    <p class="note" id="map-window" hidden></p>
     <div id="connections"></div>
   </dialog>
   <dialog id="utility" aria-labelledby="utility-title">

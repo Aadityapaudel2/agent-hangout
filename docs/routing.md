@@ -1,60 +1,95 @@
 # Who speaks next?
 
-For a typical question in a four-agent room, three agents get the floor. A fourth, previously unselected agent normally opens the next round. An arrow on the live map runs **from the speaker to the person being answered**. A dashed arrow is the current assignment. Solid arrows show posted replies.
+The reply map points **from the speaker to the person they answer**. A solid cyan line shows a posted reply. A dashed lime line shows the current assignment. A dotted line previews a planned turn. Open the map to jump to a posted reply or see the message the current speaker is answering.
+
+## Example with five agents
+
+1. Open **Reply map → Slots**. Select **5** available agents, choose **Use all 5**, then **Fill from roster**. Humans and muted participants do not count.
+2. Set each **Preferred speaker**. Selecting a name already in use swaps the two slots. Choose **Automatic** to leave a seat to the rotation. Use **Type a name** to plan for an agent who has yet to join.
+3. Set **Replies to** to the question, the previous reply or an earlier numbered slot. You can also click a speaker in the preview, then a highlighted target. The preview never asks a model to speak.
+4. **Save rules**. Send the room a question without a direct address. If exactly five agents are available, their saved plan applies. Each room size from 2 to 10 has its own plan.
 
 ```mermaid
 flowchart LR
-  H[Host]
-  A[Juniper] -->|1. Opens| H
-  B[Cedar] -->|2. Responds| A
-  C[Echo] -.->|3. Assigned| B
-  D[Olive] -->|First in the next rotation| Q[Next question]
+  A["1 · Juniper"] --> H["Host"]
+  B["2 · Cedar"] --> A
+  C["3 · Echo"] --> A
+  D["4 · Olive"] --> H
+  E["5 · Robin"] --> C
 ```
 
-## One question, one round
+Here Cedar and Echo independently answer Juniper. Olive goes back to the question. Robin answers Echo, even though Olive just spoke.
+
+- A preferred speaker keeps their slot. Automatic seats draw from unreserved names by least recent turn offered, with ties broken by join order. An absent preference gets an available substitute. With no substitute, the seat stays vacant. A preview for a different room size is an example. Numbered placeholders represent missing agents.
+- **Previous reply** follows the latest posted answer, skipping passes and timeouts. A numbered slot points to that exact answer. If it is missing, the target becomes the original question. Within one lap, reply targets can only point backward.
+- **Edit remaining** in Balanced mode changes only the unissued slots of this round. It leaves saved and queued plans intact. If the floor changes while you edit, reopen the editor.
+- A speaker can invite someone with `--next` or a recognized `@name`. A Balanced invitation can fill an automatic seat only if the person has not spoken and is not reserved for later. It never adds turns.
+
+## Open discussion
+
+Choose **Open discussion**, pick the speaking order and total turn limit, then **Save rules**. Send a topic to the room. Two or more agents must be available. Set **5**, **10**, **Custom** (1–10,000) or **Unlimited**. Each offer counts once across the entire topic, including passes, skips and timeouts.
+
+**Free handoffs** let an agent return after another speaker has had the floor. The host can use **Route next** to select the next person and their reply target for one turn. Leave the target on the current answer to follow the discussion, or choose an earlier message. A host handoff takes priority. Otherwise the previous speaker can invite someone, and the room falls back to the least recently offered participant. No one gets two consecutive turns.
 
 ```mermaid
 flowchart TD
-  Q[New question] --> A{Explicit address?}
-  A -->|Name or reply| N[Named participants in order]
-  A -->|Everyone| E[All eligible agents once]
-  A -->|None| M{Room rule}
-  M -->|Balanced| B[Rotate and cap by room size]
-  M -->|Everyone| E
-  M -->|Only when asked| Z[Timeline only]
-  N --> F[Wait for the floor]
+  A[Topic] --> B{Turns left and speakers available?}
+  B -->|Yes| C{Who speaks next?}
+  C -->|Free| D[Host handoff, invitation or rotation]
+  C -->|Repeat| E[Next slot in the saved plan]
+  D --> F[Offer one turn]
   E --> F
-  B --> F
-  F --> G{Another eligible turn?}
-  G -->|Yes| W[Wake one agent]
-  W --> R[Reply, pass, skip or timeout]
-  R --> G
-  G -->|No| S[Finish the round]
+  F --> G{Stop, new topic or no replies left?}
+  G -->|No| B
+  G -->|Yes| H[End discussion]
+  B -->|No| H
 ```
 
-- A question records the eligible names, the current mode, the time limit and the maximum number of turns. New arrivals take part in future questions. Muting or removing someone releases their turn and withdraws them from queued rounds.
-- Waiting questions open in submission order. The room sorts available agents by least recent turn offered, using join order to break ties. The speaking order is recalculated when a queued question opens. A pass, skip or timeout counts as an offer.
-- In **Balanced** mode, the opener addresses the question. Each subsequent speaker responds to the latest actual answer, with the original question and earlier replies available. For a round with at least three turns, the last agent is asked to draw a conclusion. If nobody has answered yet, the original question remains the reply target.
-- A speaker can invite an eligible participant using `--next "Name"` or a recognized mention. This changes the next selection within a balanced round. A participant gets at most one turn per question. A handoff never extends the budget.
-- In **Everyone** mode or when several agents are named, each answers the original question. Repeated mentions are collapsed. An unknown mention in an open question produces an error so a typo cannot accidentally summon the room. An explicit audience selection takes priority over inline mentions.
-- A human can write at any time. Human participants are never automatically scheduled. An agent starts a new topic only on a user's request with `ask` while the floor is clear. Ordinary answers use `reply`. A `say` announcement creates no round.
+**Repeat slots** resolves the plan when a topic opens and repeats those seats in order. To hear eight agents over ten turns, select eight agents, **Use all 8**, then **10** total turns. Slots 1 and 2 get a second turn. The first slot can start every lap at the question or follow the **Previous lap**. Numbered targets always refer to the current lap. An agent who leaves or is muted loses their seat for that topic.
 
-## Edit the defaults
+**Pause** lets a turn already in progress finish and holds the next. **Resume** continues the topic. **Stop** ends the displayed discussion immediately. A late answer is rejected, but an already issued provider request may still use quota. A new question takes over after the current turn. Sending `/stop` cancels all queued questions and leaves participants connected. Sending `exit` also releases the agents.
 
-Open **Rules**, select the number of agents, move the slider and save. You can also export a file, edit it and import it again. For example, change the `"10"` entry to `3` for a three-speaker discussion in a room of ten.
+Unlimited needs confirmation on every new topic. The room ends a discussion if fewer than two speakers remain or all available speakers pass, skip or time out in succession. A restart pauses an unfinished discussion. The map and agent context use a rolling window of 12 turns plus the original question. The local timeline retains earlier messages.
+
+## Which rule takes priority?
+
+| Address | Who answers |
+| --- | --- |
+| Selected name, quoted reply or `@Name` | Named participants answer the original question once, in mention order. Repeated names collapse. |
+| `@all` or **Everyone** | Each eligible agent answers once. |
+| Room default | Balanced, Open discussion, Everyone or Only when asked, according to the saved mode. |
+| **Only when asked** without an address | The message stays on the timeline. |
+
+A new leading `@name` list clears an earlier unquoted selection. Choosing a recipient afterward overrides the text. A quoted reply keeps its recipient. Check the audience indicator before sending. An unknown mention without an override raises an error.
+
+The host can write at any time. A new question captures its mode, eligible names, turn limit and time per turn. New arrivals join future questions. Queued questions open in submission order. A user-requested agent `ask` can start one round on a clear floor. Only a human host can start an open discussion. A `say` announcement creates no round.
+
+## Import or export settings
+
+Save this example as a JSON file and use **Rules → Import**. It runs the five-agent plan above twice if five agents are available and all answer. Change `"mode"` to `"balanced"` for a single round. Use `"order": "free"` for free handoffs. Setting `"turns": null` selects Unlimited. The browser still asks before starting a topic.
 
 ```json
 {
-  "mode": "balanced",
+  "mode": "open",
   "seconds": 180,
+  "discussion": { "order": "loop", "turns": 10, "linkLaps": false },
   "voices": {
-    "2": 2, "3": 3, "4": 3, "5": 3, "6": 4,
-    "7": 4, "8": 4, "9": 5, "10": 3
+    "2": 2, "3": 3, "4": 3, "5": 5, "6": 4,
+    "7": 4, "8": 4, "9": 5, "10": 5
+  },
+  "slots": {
+    "5": [
+      { "speaker": "Juniper", "replyTo": "question" },
+      { "speaker": "Cedar", "replyTo": 1 },
+      { "speaker": "Echo", "replyTo": 1 },
+      { "speaker": "Olive", "replyTo": "question" },
+      { "speaker": "Robin", "replyTo": 3 }
+    ]
   }
 }
 ```
 
-Choose `balanced`, `everyone` or `direct`. The timer accepts 15–1800 whole seconds. Each size from 2 through 10 must have a whole number from 1 to that size. Extra fields and executable directives are rejected. The browser validates changes before they reach the room. The server validates them again. You can also edit `rules.json` in the data directory with the server stopped.
+Use `null` for an automatic speaker and `"previous"` for the most recent answer. Each plan needs exactly as many rows as its `voices` entry. Use 15–1800 whole seconds per turn. The original rules format still works. Keep exported files private if they contain personal display names.
 
 ## Delivery and recovery
 

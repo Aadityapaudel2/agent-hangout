@@ -34,7 +34,18 @@ def save_json(path, value):
         Path(handle.name).unlink(missing_ok=True)
 
 
-SCHEMA = """
+TURN_TABLE = """CREATE TABLE IF NOT EXISTS turns(
+    id INTEGER PRIMARY KEY, root INTEGER NOT NULL REFERENCES rounds(root),
+    speaker TEXT NOT NULL, parent INTEGER NOT NULL REFERENCES events(id),
+    reason TEXT NOT NULL, instruction TEXT NOT NULL, status TEXT NOT NULL,
+    expires REAL NOT NULL, result INTEGER, warning TEXT,
+    ordinal INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(root,speaker,ordinal)
+)"""
+ONE_FLOOR = """CREATE UNIQUE INDEX IF NOT EXISTS one_speaker ON turns((1))
+    WHERE status IN ('ready','sending','queued','unconfirmed','received','failed')"""
+
+SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS events(
     id INTEGER PRIMARY KEY, payload TEXT NOT NULL
 );
@@ -50,15 +61,8 @@ CREATE TABLE IF NOT EXISTS rounds(
     root INTEGER PRIMARY KEY REFERENCES events(id), proposal TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'waiting'
 );
-CREATE TABLE IF NOT EXISTS turns(
-    id INTEGER PRIMARY KEY, root INTEGER NOT NULL REFERENCES rounds(root),
-    speaker TEXT NOT NULL, parent INTEGER NOT NULL REFERENCES events(id),
-    reason TEXT NOT NULL, instruction TEXT NOT NULL, status TEXT NOT NULL,
-    expires REAL NOT NULL, result INTEGER, warning TEXT,
-    UNIQUE(root,speaker)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS one_speaker ON turns((1))
-    WHERE status IN ('ready','sending','queued','unconfirmed','received','failed');
+{TURN_TABLE};
+{ONE_FLOOR};
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS receipts(
     owner TEXT, request_id TEXT, body_hash TEXT, result TEXT,
@@ -75,13 +79,30 @@ class Store:
         self.db = sqlite3.connect(self.home / "room.sqlite3", check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.executescript(SCHEMA)
         self.rules_path = self.home / "rules.json"
         try:
+            self.db.executescript(SCHEMA)
+            self._upgrade_turns()
             self.load()
         except BaseException:
             self.db.close()
             raise
+
+    def _upgrade_turns(self):
+        # Ordinary rounds still use zero and retain the once-per-agent constraint.
+        # Open discussions need a separate ordinal for every offer, including passes.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            columns = [r["name"] for r in self.db.execute("PRAGMA table_info(turns)")]
+            if "ordinal" not in columns:
+                self.db.execute("ALTER TABLE turns RENAME TO previous_turns")
+                self.db.execute(TURN_TABLE)
+                self.db.execute("""INSERT INTO turns(id,root,speaker,parent,reason,instruction,status,expires,result,warning)
+                    SELECT id,root,speaker,parent,reason,instruction,status,expires,result,warning FROM previous_turns""")
+                self.db.execute("DROP TABLE previous_turns")
+                self.db.execute(ONE_FLOOR)
+            self.db.execute("CREATE INDEX IF NOT EXISTS turns_by_topic ON turns(root,id)")
+            self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS discussion_order ON turns(root,ordinal) WHERE ordinal>0")
 
     def load(self):
         with self.db:
@@ -93,6 +114,10 @@ class Store:
                 save_json(self.rules_path, self.get("rules", DEFAULTS))
             rules = validate_rules(json.loads(self.rules_path.read_text("utf-8-sig")))
             self.set("rules", rules)
+            # A restart must not silently resume an unattended loop.
+            pending = self.db.execute("SELECT proposal FROM rounds WHERE status IN ('open','waiting')")
+            if any(json.loads(row[0])["mode"] == "open" for row in pending):
+                self.set("paused", True)
             # A dispatch interrupted during process shutdown may already have reached the client.
             self.db.execute("""UPDATE turns SET status='unconfirmed', warning='Delivery interrupted. Check the original session.'
                                WHERE status='sending'""")

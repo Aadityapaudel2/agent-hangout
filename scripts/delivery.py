@@ -72,7 +72,7 @@ class Dispatcher(threading.Thread):
                     with room.write():
                         room.advance()
                     continue
-                if turn["status"] == "ready":
+                if room.ready_to_notify(turn):
                     person = room.db.execute("SELECT * FROM people WHERE name=? AND active=1",
                                              (turn["speaker"],)).fetchone()
                     if person and person["delivery"] == "queue":

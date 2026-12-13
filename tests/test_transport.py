@@ -156,6 +156,54 @@ class DeliveryTests(unittest.TestCase):
                     proc.kill()
                     proc.communicate()
 
+    def test_installed_free_discussion_retargets_one_turn_and_reuses_the_same_participants(self):
+        packages = install.install(self.home, ["codex","claude","agy"])
+        agents = [("claude","Oak",packages[2]),("agy","Elm",packages[3]),("codex","Ash",packages[1])]
+        def command(n, cmd, *args):
+            client, name, path = agents[n]
+            return self.cli(cmd,"--client",client,"--name",name,*args,bundle=path)
+        for i in range(3):
+            command(i,"join","--delivery","manual")
+        rules = self.api("/api/state")["rules"]
+        preview = self.api("/v2/preview",{"rules":rules, "size":3})
+        self.assertEqual([s["speaker"] for s in preview["reply_map"]["slots"]],["Oak","Elm","Ash"])
+        self.assertIsNone(self.api("/api/state")["turn"])
+        self.api("/v2/control",{"action":"rules","rules":dict(rules,mode="open",discussion={"order":"free","turns":4})})
+        root = self.ask("Choose a story.")["event"]
+        ids = []
+        for index, who in enumerate([0,2,1,0]):
+            packet = command(who,"take")
+            self.assertEqual(packet["discussion"]["turn"],index+1)
+            extra = ["--next","Ash"] if index==0 else ["--reply-to",str(ids[0])] if index==2 else []
+            reply = command(who,"reply","--message",f"Idea {index}","--turn",str(packet["turn"]),*extra)
+            ids.append(reply["event"]["id"])
+        state = self.api("/api/state")
+        self.assertIsNone(state["turn"])
+        self.assertEqual([s["parent"] for s in state["reply_map"]["slots"]],[root["id"],ids[0],ids[0],ids[2]])
+        self.assertFalse(self.calls)
+
+    def test_open_discussion_one_wake_per_offer_and_no_wakes_after_stop(self):
+        ids = [str(uuid.uuid4()),str(uuid.uuid4())]
+        for name,thread in zip(("Sun","Moon"),ids):
+            self.server.room.join("owner-"+name,dict(name=name,client="codex",delivery="queue",thread=thread),True)
+        rules = self.api("/api/state")["rules"]
+        self.api("/v2/control",{"action":"rules","rules":dict(rules,mode="open",discussion={"order":"free","turns":10})})
+        root = self.ask("Listen to each other.")["event"]["id"]
+        for i in range(6):
+            self.assertTrue(self.woken.wait(2))
+            self.woken.clear()
+            self.assertEqual(self.calls[-1],(ids[i%2],i+1))
+            if i==5:
+                self.api("/v2/control",{"action":"end-discussion","root":root})
+            else:
+                speaker = ("Sun","Moon")[i%2]
+                data = {"turn":i+1,"message":"Brief reply"}
+                self.server.room.answer("owner-"+speaker,data)
+                self.server.room.answer("owner-"+speaker,data)
+        self.assertIsNone(self.api("/api/state")["turn"])
+        self.assertFalse(self.woken.wait(.1))
+        self.assertEqual(len(self.calls),6)
+
     def test_queue_only_selected_thread_no_duplicate_or_idle_dispatch(self):
         ids = [str(uuid.uuid4()),str(uuid.uuid4())]
         for name,thread in zip(("Sun","Moon"),ids):

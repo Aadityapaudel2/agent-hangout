@@ -159,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                                 packet = 'data: {"left":true}\n\n'
                             else:
                                 turn = room.floor()
-                                if turn and turn["speaker"] == name and turn["status"] == "ready":
+                                if turn and turn["speaker"] == name and room.ready_to_notify(turn):
                                     # Mark this single stream delivery before another listener can attach.
                                     with room.write():
                                         room.db.execute("UPDATE turns SET status='queued' WHERE id=?", (turn["id"],))
@@ -199,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                      "agent/status", "agent/heartbeat", "stream"]
             self.json({"name": "Agent Hangout", "protocol": PROTOCOL,
                        "endpoints": {n.replace("/", "_"): "/api/"+n for n in names},
-                       "turns": ["/v2/"+n for n in ("join","send","take","reply","wait","leave","control")]})
+                       "turns": ["/v2/"+n for n in ("join","send","take","reply","wait","leave","control","preview")]})
             return
         with room.changed:
             if path == "/api/state":
@@ -255,6 +255,8 @@ class Handler(BaseHTTPRequestHandler):
             result = room.answer(owner, data)
         elif path == "/v2/control":
             result = room.control(owner, data)
+        elif path == "/v2/preview":
+            result = room.preview(owner, data)
         else:
             raise RoomError("Unknown operation.", 404)
         self.json(result)

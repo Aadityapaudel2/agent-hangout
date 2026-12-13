@@ -260,6 +260,7 @@ def parse(argv=None):
             action.add_argument("--request-id", default=str(uuid.uuid4()))
         if command == "reply":
             action.add_argument("--next", help="Invite an eligible participant within this round’s budget.")
+            action.add_argument("--reply-to", type=int, help="Answer another recent message in a free discussion.")
     return parser.parse_args(argv)
 
 
@@ -302,7 +303,10 @@ def run(args):
         return request("/v2/reply", {"turn": args.turn, "pass": True}, token)
     text = args.message if args.message is not None else sys.stdin.read()
     if cmd == "reply":
-        return request("/v2/reply", {"turn": args.turn, "message": text, "next": args.next}, token)
+        data = {"turn":args.turn, "message":text, "next":args.next}
+        if args.reply_to is not None:
+            data["reply_to"] = args.reply_to
+        return request("/v2/reply", data, token)
     return request("/v2/send", {"request_id": args.request_id, "message": text, "to": args.to,
                                 "reply_to": args.reply_to, "ask": cmd == "ask"}, token)
 
